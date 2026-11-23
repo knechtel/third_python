@@ -49,33 +49,10 @@ FROZEN = [
     ('stdlib - startup, without site (python -S)', [
         'abc',
         'codecs',
-        # The maiOs embedding has no installed standard library, so freeze
-        # the package and UTF-8 codec needed during interpreter startup.
-        '<encodings>',
-        'encodings.aliases',
-        'encodings.utf_8',
-        '<sqlite3>',
-        'sqlite3.dbapi2',
-        'sqlite3.dump',
-        'datetime',
-        '<collections>',
-        'collections.abc',
-        'functools',
-        'reprlib',
-        'types',
-        'keyword',
-        'operator',
-        '<re>',
-        're._compiler',
-        're._parser',
-        're._constants',
-        're._casefix',
-        'enum',
-        'copyreg',
-        '<json>',
-        'json.decoder',
-        'json.encoder',
-        'json.scanner',
+        # For now we do not freeze the encodings, due # to the noise all
+        # those extra modules add to the text printed during the build.
+        # (See https://github.com/python/cpython/pull/28398#pullrequestreview-756856469.)
+        #'<encodings.*>',
         'io',
         ]),
     ('stdlib - startup, with site', [

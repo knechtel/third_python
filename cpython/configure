@@ -3832,10 +3832,6 @@ then
 	*-*-wasi)
 	    ac_sys_system=WASI
 	    ;;
-	*-*-maios*)
-	    ac_sys_system=maiOS
-	    MACHDEP=maios
-	    ;;
 	*)
 		# for now, limit cross builds to known configurations
 		MACHDEP="unknown"
@@ -3895,9 +3891,6 @@ if test "$cross_compiling" = yes; then
 		_host_cpu=
 		;;
 	*-*-vxworks*)
-		_host_cpu=$host_cpu
-		;;
-	*-*-maios*)
 		_host_cpu=$host_cpu
 		;;
 	wasm32-*-* | wasm64-*-*)
@@ -6968,7 +6961,7 @@ fi
 fi
      ;; #(
               WASI/*) :
-    HOSTRUNNER='wasmtime run --wasm max-wasm-stack=8388608 --wasi preview2 --env PYTHONPATH=/$(shell realpath --relative-to $(abs_srcdir) $(abs_builddir))/$(shell cat pybuilddir.txt):/Lib --dir $(srcdir)::/' ;; #(
+    HOSTRUNNER='wasmtime run --argv0 /$(shell realpath --relative-to $(abs_srcdir) $(abs_builddir))/python.wasm --wasm max-wasm-stack=8388608 --wasi preview2 --env PYTHONPATH=/$(shell realpath --relative-to $(abs_srcdir) $(abs_builddir))/$(shell cat pybuilddir.txt):/Lib --dir $(srcdir)::/' ;; #(
   *) :
     HOSTRUNNER=''
    ;;
@@ -14404,7 +14397,7 @@ if test "x$ac_cv_lib_cma_pthread_create" = xyes; then :
 else
 
     case $ac_sys_system in #(
-  WASI|maiOS) :
+  WASI) :
     posix_threads=stub ;; #(
   *) :
     as_fn_error $? "could not find pthreads on your system" "$LINENO" 5
@@ -18749,15 +18742,6 @@ fi
 done
 
 
-if test "$ac_sys_system" = "maiOS"; then :
-
-$as_echo "#define HAVE_CLOCK_GETTIME 1" >>confdefs.h
-$as_echo "#define HAVE_CLOCK_GETRES 1" >>confdefs.h
-$as_echo "#define HAVE_GMTIME_R 1" >>confdefs.h
-$as_echo "#define HAVE_LOCALTIME_R 1" >>confdefs.h
-
-fi
-
 { $as_echo "$as_me:${as_lineno-$LINENO}: checking for major, minor, and makedev" >&5
 $as_echo_n "checking for major, minor, and makedev... " >&6; }
 if ${ac_cv_device_macros+:} false; then :
@@ -19828,7 +19812,7 @@ fi
 # check for --with-libm=...
 
 case $ac_sys_system in
-Darwin|maiOS) ;;
+Darwin) ;;
 *) LIBM=-lm
 esac
 { $as_echo "$as_me:${as_lineno-$LINENO}: checking for --with-libm=STRING" >&5
@@ -20158,10 +20142,6 @@ fi
 # * Check for mathematical functions *
 # ************************************
 
-if test "$ac_sys_system" = "maiOS"; then :
-  { $as_echo "$as_me:${as_lineno-$LINENO}: skipping host libm checks; the maiOs port supplies its own libm" >&5
-$as_echo "$as_me: skipping host libm checks; the maiOs port supplies its own libm" >&6;}
-else
 LIBS_SAVE=$LIBS
 LIBS="$LIBS $LIBM"
 
@@ -20181,7 +20161,6 @@ fi
 done
 
 LIBS=$LIBS_SAVE
-fi
 
 { $as_echo "$as_me:${as_lineno-$LINENO}: checking whether POSIX semaphores are enabled" >&5
 $as_echo_n "checking whether POSIX semaphores are enabled... " >&6; }

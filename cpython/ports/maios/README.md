@@ -1,6 +1,6 @@
 # CPython no maiOs
 
-Esta pasta contém o port inicial do CPython 3.11.9 (`de54cf5`) para o maiOs.
+Esta pasta contém o port do CPython 3.11.18 para o maiOs.
 O adaptador em `cpython_port.c` configura o runtime em modo isolado e oferece
 funções para inicializar o interpretador, executar código e finalizar.
 

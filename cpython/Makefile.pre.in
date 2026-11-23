@@ -559,6 +559,7 @@ LIBMPDEC_HEADERS= \
 # pyexpat's expat library
 
 LIBEXPAT_OBJS= \
+		Modules/expat/xcs.o \
 		Modules/expat/xmlparse.o \
 		Modules/expat/xmlrole.o \
 		Modules/expat/xmltok.o
@@ -569,13 +570,17 @@ LIBEXPAT_HEADERS= \
 		Modules/expat/expat.h \
 		Modules/expat/expat_config.h \
 		Modules/expat/expat_external.h \
+		Modules/expat/fallthrough.h \
+		Modules/expat/hash_table.h \
 		Modules/expat/iasciitab.h \
 		Modules/expat/internal.h \
 		Modules/expat/latin1tab.h \
+		Modules/expat/memory_sanitizer.h \
 		Modules/expat/nametab.h \
 		Modules/expat/pyexpatns.h \
 		Modules/expat/siphash.h \
 		Modules/expat/utf8tab.h \
+		Modules/expat/xcs.h \
 		Modules/expat/xmlrole.h \
 		Modules/expat/xmltok.h \
 		Modules/expat/xmltok_impl.h
@@ -901,6 +906,9 @@ LIBEXPAT_CFLAGS=@LIBEXPAT_CFLAGS@ $(PY_STDMODULE_CFLAGS) $(CCSHARED)
 EXPAT_CFLAGS=@LIBEXPAT_CFLAGS@
 EXPAT_LDFLAGS=@LIBEXPAT_LDFLAGS@
 
+Modules/expat/xcs.o: $(srcdir)/Modules/expat/xcs.c $(LIBEXPAT_HEADERS) $(PYTHON_HEADERS)
+	$(CC) -c $(LIBEXPAT_CFLAGS) -o $@ $(srcdir)/Modules/expat/xcs.c
+
 Modules/expat/xmlparse.o: $(srcdir)/Modules/expat/xmlparse.c $(LIBEXPAT_HEADERS) $(PYTHON_HEADERS)
 	$(CC) -c $(LIBEXPAT_CFLAGS) -o $@ $(srcdir)/Modules/expat/xmlparse.c
 
@@ -980,6 +988,8 @@ Programs/_bootstrap_python.o: Programs/_bootstrap_python.c $(BOOTSTRAP_HEADERS) 
 _bootstrap_python: $(LIBRARY_OBJS_OMIT_FROZEN) Programs/_bootstrap_python.o Modules/getpath.o Modules/Setup.local
 	$(LINKCC) $(PY_LDFLAGS_NOLTO) -o $@ $(LIBRARY_OBJS_OMIT_FROZEN) \
 		Programs/_bootstrap_python.o Modules/getpath.o $(LIBS) $(MODLIBS) $(SYSLIBS)
+	# Dummy pybuilddir.txt  is needed for _bootstrap_python to be runnable
+	@echo "none" > ./pybuilddir.txt
 
 
 ############################################################################
@@ -1016,31 +1026,6 @@ FROZEN_FILES_IN = \
 		Lib/zipimport.py \
 		Lib/abc.py \
 		Lib/codecs.py \
-		Lib/encodings/__init__.py \
-		Lib/encodings/aliases.py \
-		Lib/encodings/utf_8.py \
-		Lib/sqlite3/__init__.py \
-		Lib/sqlite3/dbapi2.py \
-		Lib/sqlite3/dump.py \
-		Lib/datetime.py \
-		Lib/collections/__init__.py \
-		Lib/collections/abc.py \
-		Lib/functools.py \
-		Lib/reprlib.py \
-		Lib/types.py \
-		Lib/keyword.py \
-		Lib/operator.py \
-		Lib/re/__init__.py \
-		Lib/re/_compiler.py \
-		Lib/re/_parser.py \
-		Lib/re/_constants.py \
-		Lib/re/_casefix.py \
-		Lib/enum.py \
-		Lib/copyreg.py \
-		Lib/json/__init__.py \
-		Lib/json/decoder.py \
-		Lib/json/encoder.py \
-		Lib/json/scanner.py \
 		Lib/io.py \
 		Lib/_collections_abc.py \
 		Lib/_sitebuiltins.py \
@@ -1066,31 +1051,6 @@ FROZEN_FILES_OUT = \
 		Python/frozen_modules/zipimport.h \
 		Python/frozen_modules/abc.h \
 		Python/frozen_modules/codecs.h \
-		Python/frozen_modules/encodings.h \
-		Python/frozen_modules/encodings.aliases.h \
-		Python/frozen_modules/encodings.utf_8.h \
-		Python/frozen_modules/sqlite3.h \
-		Python/frozen_modules/sqlite3.dbapi2.h \
-		Python/frozen_modules/sqlite3.dump.h \
-		Python/frozen_modules/datetime.h \
-		Python/frozen_modules/collections.h \
-		Python/frozen_modules/collections.abc.h \
-		Python/frozen_modules/functools.h \
-		Python/frozen_modules/reprlib.h \
-		Python/frozen_modules/types.h \
-		Python/frozen_modules/keyword.h \
-		Python/frozen_modules/operator.h \
-		Python/frozen_modules/re.h \
-		Python/frozen_modules/re._compiler.h \
-		Python/frozen_modules/re._parser.h \
-		Python/frozen_modules/re._constants.h \
-		Python/frozen_modules/re._casefix.h \
-		Python/frozen_modules/enum.h \
-		Python/frozen_modules/copyreg.h \
-		Python/frozen_modules/json.h \
-		Python/frozen_modules/json.decoder.h \
-		Python/frozen_modules/json.encoder.h \
-		Python/frozen_modules/json.scanner.h \
 		Python/frozen_modules/io.h \
 		Python/frozen_modules/_collections_abc.h \
 		Python/frozen_modules/_sitebuiltins.h \
@@ -1138,81 +1098,6 @@ Python/frozen_modules/abc.h: Lib/abc.py $(FREEZE_MODULE_DEPS)
 
 Python/frozen_modules/codecs.h: Lib/codecs.py $(FREEZE_MODULE_DEPS)
 	$(FREEZE_MODULE) codecs $(srcdir)/Lib/codecs.py Python/frozen_modules/codecs.h
-
-Python/frozen_modules/encodings.h: Lib/encodings/__init__.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) encodings $(srcdir)/Lib/encodings/__init__.py Python/frozen_modules/encodings.h
-
-Python/frozen_modules/encodings.aliases.h: Lib/encodings/aliases.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) encodings.aliases $(srcdir)/Lib/encodings/aliases.py Python/frozen_modules/encodings.aliases.h
-
-Python/frozen_modules/encodings.utf_8.h: Lib/encodings/utf_8.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) encodings.utf_8 $(srcdir)/Lib/encodings/utf_8.py Python/frozen_modules/encodings.utf_8.h
-
-Python/frozen_modules/sqlite3.h: Lib/sqlite3/__init__.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) sqlite3 $(srcdir)/Lib/sqlite3/__init__.py Python/frozen_modules/sqlite3.h
-
-Python/frozen_modules/sqlite3.dbapi2.h: Lib/sqlite3/dbapi2.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) sqlite3.dbapi2 $(srcdir)/Lib/sqlite3/dbapi2.py Python/frozen_modules/sqlite3.dbapi2.h
-
-Python/frozen_modules/sqlite3.dump.h: Lib/sqlite3/dump.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) sqlite3.dump $(srcdir)/Lib/sqlite3/dump.py Python/frozen_modules/sqlite3.dump.h
-
-Python/frozen_modules/datetime.h: Lib/datetime.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) datetime $(srcdir)/Lib/datetime.py Python/frozen_modules/datetime.h
-
-Python/frozen_modules/collections.h: Lib/collections/__init__.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) collections $(srcdir)/Lib/collections/__init__.py Python/frozen_modules/collections.h
-
-Python/frozen_modules/collections.abc.h: Lib/collections/abc.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) collections.abc $(srcdir)/Lib/collections/abc.py Python/frozen_modules/collections.abc.h
-
-Python/frozen_modules/functools.h: Lib/functools.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) functools $(srcdir)/Lib/functools.py Python/frozen_modules/functools.h
-
-Python/frozen_modules/reprlib.h: Lib/reprlib.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) reprlib $(srcdir)/Lib/reprlib.py Python/frozen_modules/reprlib.h
-
-Python/frozen_modules/types.h: Lib/types.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) types $(srcdir)/Lib/types.py Python/frozen_modules/types.h
-
-Python/frozen_modules/keyword.h: Lib/keyword.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) keyword $(srcdir)/Lib/keyword.py Python/frozen_modules/keyword.h
-
-Python/frozen_modules/operator.h: Lib/operator.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) operator $(srcdir)/Lib/operator.py Python/frozen_modules/operator.h
-
-Python/frozen_modules/re.h: Lib/re/__init__.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) re $(srcdir)/Lib/re/__init__.py Python/frozen_modules/re.h
-
-Python/frozen_modules/re._compiler.h: Lib/re/_compiler.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) re._compiler $(srcdir)/Lib/re/_compiler.py Python/frozen_modules/re._compiler.h
-
-Python/frozen_modules/re._parser.h: Lib/re/_parser.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) re._parser $(srcdir)/Lib/re/_parser.py Python/frozen_modules/re._parser.h
-
-Python/frozen_modules/re._constants.h: Lib/re/_constants.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) re._constants $(srcdir)/Lib/re/_constants.py Python/frozen_modules/re._constants.h
-
-Python/frozen_modules/re._casefix.h: Lib/re/_casefix.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) re._casefix $(srcdir)/Lib/re/_casefix.py Python/frozen_modules/re._casefix.h
-
-Python/frozen_modules/enum.h: Lib/enum.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) enum $(srcdir)/Lib/enum.py Python/frozen_modules/enum.h
-
-Python/frozen_modules/copyreg.h: Lib/copyreg.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) copyreg $(srcdir)/Lib/copyreg.py Python/frozen_modules/copyreg.h
-
-Python/frozen_modules/json.h: Lib/json/__init__.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) json $(srcdir)/Lib/json/__init__.py Python/frozen_modules/json.h
-
-Python/frozen_modules/json.decoder.h: Lib/json/decoder.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) json.decoder $(srcdir)/Lib/json/decoder.py Python/frozen_modules/json.decoder.h
-
-Python/frozen_modules/json.encoder.h: Lib/json/encoder.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) json.encoder $(srcdir)/Lib/json/encoder.py Python/frozen_modules/json.encoder.h
-
-Python/frozen_modules/json.scanner.h: Lib/json/scanner.py $(FREEZE_MODULE_DEPS)
-	$(FREEZE_MODULE) json.scanner $(srcdir)/Lib/json/scanner.py Python/frozen_modules/json.scanner.h
 
 Python/frozen_modules/io.h: Lib/io.py $(FREEZE_MODULE_DEPS)
 	$(FREEZE_MODULE) io $(srcdir)/Lib/io.py Python/frozen_modules/io.h
@@ -1293,31 +1178,6 @@ $(DEEPFREEZE_C): $(DEEPFREEZE_DEPS)
 	Python/frozen_modules/zipimport.h:zipimport \
 	Python/frozen_modules/abc.h:abc \
 	Python/frozen_modules/codecs.h:codecs \
-	Python/frozen_modules/encodings.h:encodings \
-	Python/frozen_modules/encodings.aliases.h:encodings.aliases \
-	Python/frozen_modules/encodings.utf_8.h:encodings.utf_8 \
-	Python/frozen_modules/sqlite3.h:sqlite3 \
-	Python/frozen_modules/sqlite3.dbapi2.h:sqlite3.dbapi2 \
-	Python/frozen_modules/sqlite3.dump.h:sqlite3.dump \
-	Python/frozen_modules/datetime.h:datetime \
-	Python/frozen_modules/collections.h:collections \
-	Python/frozen_modules/collections.abc.h:collections.abc \
-	Python/frozen_modules/functools.h:functools \
-	Python/frozen_modules/reprlib.h:reprlib \
-	Python/frozen_modules/types.h:types \
-	Python/frozen_modules/keyword.h:keyword \
-	Python/frozen_modules/operator.h:operator \
-	Python/frozen_modules/re.h:re \
-	Python/frozen_modules/re._compiler.h:re._compiler \
-	Python/frozen_modules/re._parser.h:re._parser \
-	Python/frozen_modules/re._constants.h:re._constants \
-	Python/frozen_modules/re._casefix.h:re._casefix \
-	Python/frozen_modules/enum.h:enum \
-	Python/frozen_modules/copyreg.h:copyreg \
-	Python/frozen_modules/json.h:json \
-	Python/frozen_modules/json.decoder.h:json.decoder \
-	Python/frozen_modules/json.encoder.h:json.encoder \
-	Python/frozen_modules/json.scanner.h:json.scanner \
 	Python/frozen_modules/io.h:io \
 	Python/frozen_modules/_collections_abc.h:_collections_abc \
 	Python/frozen_modules/_sitebuiltins.h:_sitebuiltins \
@@ -2755,7 +2615,7 @@ MODULE__SHA256_DEPS=$(srcdir)/Modules/hashlib.h
 MODULE__SHA3_DEPS=$(srcdir)/Modules/_sha3/sha3.c $(srcdir)/Modules/_sha3/sha3.h $(srcdir)/Modules/hashlib.h
 MODULE__SHA512_DEPS=$(srcdir)/Modules/hashlib.h
 MODULE__SOCKET_DEPS=$(srcdir)/Modules/socketmodule.h $(srcdir)/Modules/addrinfo.h $(srcdir)/Modules/getaddrinfo.c $(srcdir)/Modules/getnameinfo.c
-MODULE__SSL_DEPS=$(srcdir)/Modules/_ssl.h $(srcdir)/Modules/_ssl/cert.c $(srcdir)/Modules/_ssl/debughelpers.c $(srcdir)/Modules/_ssl/misc.c $(srcdir)/Modules/_ssl_data.h $(srcdir)/Modules/_ssl_data_111.h $(srcdir)/Modules/_ssl_data_300.h $(srcdir)/Modules/socketmodule.h
+MODULE__SSL_DEPS=$(srcdir)/Modules/_ssl.h $(srcdir)/Modules/_ssl/cert.c $(srcdir)/Modules/_ssl/debughelpers.c $(srcdir)/Modules/_ssl/misc.c $(srcdir)/Modules/_ssl/distrusted_spki.h $(srcdir)/Modules/_ssl_data.h $(srcdir)/Modules/_ssl_data_111.h $(srcdir)/Modules/_ssl_data_300.h $(srcdir)/Modules/socketmodule.h
 MODULE__TESTCAPI_DEPS=$(srcdir)/Modules/testcapi_long.h
 MODULE__SQLITE3_DEPS=$(srcdir)/Modules/_sqlite/connection.h $(srcdir)/Modules/_sqlite/cursor.h $(srcdir)/Modules/_sqlite/microprotocols.h $(srcdir)/Modules/_sqlite/module.h $(srcdir)/Modules/_sqlite/prepare_protocol.h $(srcdir)/Modules/_sqlite/row.h $(srcdir)/Modules/_sqlite/util.h
 

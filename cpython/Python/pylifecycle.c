@@ -870,9 +870,6 @@ pycore_interp_init(PyThreadState *tstate)
     if (config->_install_importlib) {
         /* This call sets up builtin and frozen import support */
         if (init_importlib(tstate, sysmod) < 0) {
-#ifdef __maios__
-            _PyErr_Print(tstate);
-#endif
             return _PyStatus_ERR("failed to initialize importlib");
         }
     }

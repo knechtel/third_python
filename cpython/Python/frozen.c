@@ -51,31 +51,6 @@ extern PyObject *_Py_get_importlib__bootstrap_external_toplevel(void);
 extern PyObject *_Py_get_zipimport_toplevel(void);
 extern PyObject *_Py_get_abc_toplevel(void);
 extern PyObject *_Py_get_codecs_toplevel(void);
-extern PyObject *_Py_get_encodings_toplevel(void);
-extern PyObject *_Py_get_encodings_aliases_toplevel(void);
-extern PyObject *_Py_get_encodings_utf_8_toplevel(void);
-extern PyObject *_Py_get_sqlite3_toplevel(void);
-extern PyObject *_Py_get_sqlite3_dbapi2_toplevel(void);
-extern PyObject *_Py_get_sqlite3_dump_toplevel(void);
-extern PyObject *_Py_get_datetime_toplevel(void);
-extern PyObject *_Py_get_collections_toplevel(void);
-extern PyObject *_Py_get_collections_abc_toplevel(void);
-extern PyObject *_Py_get_functools_toplevel(void);
-extern PyObject *_Py_get_reprlib_toplevel(void);
-extern PyObject *_Py_get_types_toplevel(void);
-extern PyObject *_Py_get_keyword_toplevel(void);
-extern PyObject *_Py_get_operator_toplevel(void);
-extern PyObject *_Py_get_re_toplevel(void);
-extern PyObject *_Py_get_re__compiler_toplevel(void);
-extern PyObject *_Py_get_re__parser_toplevel(void);
-extern PyObject *_Py_get_re__constants_toplevel(void);
-extern PyObject *_Py_get_re__casefix_toplevel(void);
-extern PyObject *_Py_get_enum_toplevel(void);
-extern PyObject *_Py_get_copyreg_toplevel(void);
-extern PyObject *_Py_get_json_toplevel(void);
-extern PyObject *_Py_get_json_decoder_toplevel(void);
-extern PyObject *_Py_get_json_encoder_toplevel(void);
-extern PyObject *_Py_get_json_scanner_toplevel(void);
 extern PyObject *_Py_get_io_toplevel(void);
 extern PyObject *_Py_get__collections_abc_toplevel(void);
 extern PyObject *_Py_get__sitebuiltins_toplevel(void);
@@ -112,31 +87,6 @@ static const struct _frozen stdlib_modules[] = {
     /* stdlib - startup, without site (python -S) */
     {"abc", NULL, 0, false, GET_CODE(abc)},
     {"codecs", NULL, 0, false, GET_CODE(codecs)},
-    {"encodings", NULL, 0, true, GET_CODE(encodings)},
-    {"encodings.aliases", NULL, 0, false, GET_CODE(encodings_aliases)},
-    {"encodings.utf_8", NULL, 0, false, GET_CODE(encodings_utf_8)},
-    {"sqlite3", NULL, 0, true, GET_CODE(sqlite3)},
-    {"sqlite3.dbapi2", NULL, 0, false, GET_CODE(sqlite3_dbapi2)},
-    {"sqlite3.dump", NULL, 0, false, GET_CODE(sqlite3_dump)},
-    {"datetime", NULL, 0, false, GET_CODE(datetime)},
-    {"collections", NULL, 0, true, GET_CODE(collections)},
-    {"collections.abc", NULL, 0, false, GET_CODE(collections_abc)},
-    {"functools", NULL, 0, false, GET_CODE(functools)},
-    {"reprlib", NULL, 0, false, GET_CODE(reprlib)},
-    {"types", NULL, 0, false, GET_CODE(types)},
-    {"keyword", NULL, 0, false, GET_CODE(keyword)},
-    {"operator", NULL, 0, false, GET_CODE(operator)},
-    {"re", NULL, 0, true, GET_CODE(re)},
-    {"re._compiler", NULL, 0, false, GET_CODE(re__compiler)},
-    {"re._parser", NULL, 0, false, GET_CODE(re__parser)},
-    {"re._constants", NULL, 0, false, GET_CODE(re__constants)},
-    {"re._casefix", NULL, 0, false, GET_CODE(re__casefix)},
-    {"enum", NULL, 0, false, GET_CODE(enum)},
-    {"copyreg", NULL, 0, false, GET_CODE(copyreg)},
-    {"json", NULL, 0, true, GET_CODE(json)},
-    {"json.decoder", NULL, 0, false, GET_CODE(json_decoder)},
-    {"json.encoder", NULL, 0, false, GET_CODE(json_encoder)},
-    {"json.scanner", NULL, 0, false, GET_CODE(json_scanner)},
     {"io", NULL, 0, false, GET_CODE(io)},
 
     /* stdlib - startup, with site */

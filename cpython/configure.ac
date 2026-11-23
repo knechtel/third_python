@@ -554,10 +554,6 @@ then
 	*-*-wasi)
 	    ac_sys_system=WASI
 	    ;;
-	*-*-maios*)
-	    ac_sys_system=maiOS
-	    MACHDEP=maios
-	    ;;
 	*)
 		# for now, limit cross builds to known configurations
 		MACHDEP="unknown"
@@ -613,9 +609,6 @@ if test "$cross_compiling" = yes; then
 		_host_cpu=
 		;;
 	*-*-vxworks*)
-		_host_cpu=$host_cpu
-		;;
-	*-*-maios*)
 		_host_cpu=$host_cpu
 		;;
 	wasm32-*-* | wasm64-*-*)
@@ -1587,7 +1580,7 @@ then
     dnl TODO: support other WASI runtimes
     dnl wasmtime starts the proces with "/" as CWD. For OOT builds add the
     dnl directory containing _sysconfigdata to PYTHONPATH.
-    [WASI/*], [HOSTRUNNER='wasmtime run --wasm max-wasm-stack=8388608 --wasi preview2 --env PYTHONPATH=/$(shell realpath --relative-to $(abs_srcdir) $(abs_builddir))/$(shell cat pybuilddir.txt):/Lib --dir $(srcdir)::/'],
+    [WASI/*], [HOSTRUNNER='wasmtime run --argv0 /$(shell realpath --relative-to $(abs_srcdir) $(abs_builddir))/python.wasm --wasm max-wasm-stack=8388608 --wasi preview2 --env PYTHONPATH=/$(shell realpath --relative-to $(abs_srcdir) $(abs_builddir))/$(shell cat pybuilddir.txt):/Lib --dir $(srcdir)::/'],
     [HOSTRUNNER='']
   )
 fi
@@ -4151,7 +4144,7 @@ pthread_create (NULL, NULL, start_routine, NULL)]])],[
     LIBS="$LIBS -lcma"
     ],[
     AS_CASE([$ac_sys_system],
-      [WASI|maiOS], [posix_threads=stub],
+      [WASI], [posix_threads=stub],
       [AC_MSG_ERROR([could not find pthreads on your system])]
     )
     ])])])])])])
@@ -4997,13 +4990,6 @@ AC_CHECK_FUNCS(nanosleep, [], [
     ])
 ])
 
-AS_IF([test "$ac_sys_system" = "maiOS"], [
-    AC_DEFINE(HAVE_CLOCK_GETTIME, 1)
-    AC_DEFINE(HAVE_CLOCK_GETRES, 1)
-    AC_DEFINE(HAVE_GMTIME_R, 1)
-    AC_DEFINE(HAVE_LOCALTIME_R, 1)
-])
-
 AC_CACHE_CHECK([for major, minor, and makedev], [ac_cv_device_macros], [
 AC_LINK_IFELSE([AC_LANG_PROGRAM([[
 #if defined(MAJOR_IN_MKDEV)
@@ -5366,7 +5352,7 @@ AC_CHECK_FUNC(__fpu_control,
 # check for --with-libm=...
 AC_SUBST(LIBM)
 case $ac_sys_system in
-Darwin|maiOS) ;;
+Darwin) ;;
 *) LIBM=-lm
 esac
 AC_MSG_CHECKING(for --with-libm=STRING)
@@ -5520,19 +5506,15 @@ AS_VAR_IF([ac_cv_x87_double_rounding], [yes], [
 # * Check for mathematical functions *
 # ************************************
 
-if test "$ac_sys_system" = "maiOS"; then
-  AC_MSG_NOTICE([skipping host libm checks; the maiOs port supplies its own libm])
-else
-  LIBS_SAVE=$LIBS
-  LIBS="$LIBS $LIBM"
+LIBS_SAVE=$LIBS
+LIBS="$LIBS $LIBM"
 
-  AC_CHECK_FUNCS(
-    [acosh asinh atanh erf erfc expm1 log1p log2],
-    [],
-    [AC_MSG_ERROR([Python requires C99 compatible libm])]
-  )
-  LIBS=$LIBS_SAVE
-fi
+AC_CHECK_FUNCS(
+  [acosh asinh atanh erf erfc expm1 log1p log2],
+  [],
+  [AC_MSG_ERROR([Python requires C99 compatible libm])]
+)
+LIBS=$LIBS_SAVE
 
 dnl For multiprocessing module, check that sem_open
 dnl actually works.  For FreeBSD versions <= 7.2,

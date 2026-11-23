@@ -315,18 +315,6 @@ class Tokenizer:
 
 def _class_escape(source, escape):
     # handle escape code inside character class
-    # Keep these common escapes working on minimal ports even when mapping
-    # lookups for backslash keys are unavailable in the runtime.
-    if len(escape) == 2:
-        escaped_char = ord(escape[1])
-        if escaped_char == 97: return LITERAL, 7
-        if escaped_char == 98: return LITERAL, 8
-        if escaped_char == 102: return LITERAL, 12
-        if escaped_char == 110: return LITERAL, 10
-        if escaped_char == 114: return LITERAL, 13
-        if escaped_char == 116: return LITERAL, 9
-        if escaped_char == 118: return LITERAL, 11
-        if escaped_char == 92: return LITERAL, 92
     code = ESCAPES.get(escape)
     if code:
         return code

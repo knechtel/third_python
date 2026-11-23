@@ -1,6 +1,6 @@
-This is Python version 3.11.9
-=============================
-1
+This is Python version 3.11.18
+==============================
+
 .. image:: https://github.com/python/cpython/workflows/Tests/badge.svg
    :alt: CPython build status on GitHub Actions
    :target: https://github.com/python/cpython/actions
