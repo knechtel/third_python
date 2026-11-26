@@ -5,6 +5,7 @@
 int maios_cpython_initialize(void);
 int maios_cpython_run(const char *source);
 int maios_cpython_run_file(const char *filename);
+int maios_cpython_django_admin(int argc, char **argv);
 int maios_cpython_repl(void);
 int maios_cpython_finalize(void);
 

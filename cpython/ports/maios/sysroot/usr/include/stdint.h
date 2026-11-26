@@ -9,8 +9,25 @@ typedef signed int int32_t;
 typedef unsigned int uint32_t;
 typedef signed long long int64_t;
 typedef unsigned long long uint64_t;
+#if defined(__x86_64__)
+typedef signed long intptr_t;
+typedef unsigned long uintptr_t;
+#define INTPTR_MIN (-9223372036854775807l - 1)
+#define INTPTR_MAX 9223372036854775807l
+#define UINTPTR_MAX 18446744073709551615ul
+#define SIZE_MAX UINT64_MAX
+#define PTRDIFF_MIN (-9223372036854775807l - 1)
+#define PTRDIFF_MAX 9223372036854775807l
+#else
 typedef signed int intptr_t;
 typedef unsigned int uintptr_t;
+#define INTPTR_MIN INT32_MIN
+#define INTPTR_MAX INT32_MAX
+#define UINTPTR_MAX UINT32_MAX
+#define SIZE_MAX UINT32_MAX
+#define PTRDIFF_MIN INT32_MIN
+#define PTRDIFF_MAX INT32_MAX
+#endif
 typedef signed long long intmax_t;
 typedef unsigned long long uintmax_t;
 
@@ -26,14 +43,8 @@ typedef unsigned long long uintmax_t;
 #define INT64_MIN (-9223372036854775807ll - 1)
 #define INT64_MAX 9223372036854775807ll
 #define UINT64_MAX 18446744073709551615ull
-#define INTPTR_MIN INT32_MIN
-#define INTPTR_MAX INT32_MAX
-#define UINTPTR_MAX UINT32_MAX
-#define SIZE_MAX UINT32_MAX
 #define INTMAX_MIN INT64_MIN
 #define INTMAX_MAX INT64_MAX
 #define UINTMAX_MAX UINT64_MAX
-#define PTRDIFF_MIN INT32_MIN
-#define PTRDIFF_MAX INT32_MAX
 
 #endif

@@ -4,9 +4,9 @@ PORT_DIR := $(abspath .)
 MICROPYTHON_SRC := $(REPO_ROOT)/third_party/micropython
 BUILD_DIR ?= $(REPO_ROOT)/build/cpython-maios
 BUILD_TRIPLET ?= $(shell env -u CC "$(CPYTHON_SRC)/config.guess")
-HOST_TRIPLET ?= i686-pc-maios
+HOST_TRIPLET ?= x86_64-pc-maios
 BUILD_PYTHON ?= python3.11
-CROSS_COMPILE ?= i686-pc-maios-
+CROSS_COMPILE ?= x86_64-pc-maios-
 READELF ?= $(shell command -v readelf)
 
 ifeq ($(origin CC),default)
@@ -36,11 +36,13 @@ configure:
 	@mkdir -p "$(BUILD_DIR)"
 	@cd "$(BUILD_DIR)" && \
 	  CONFIG_SITE="$(PORT_DIR)/config.site" \
+	  PKG_CONFIG=/bin/false \
 	  CPPFLAGS="$(CPPFLAGS)" CFLAGS="$(CFLAGS)" LDFLAGS="$(LDFLAGS)" \
 	  CC="$(CC)" READELF="$(READELF)" \
 	  "$(CPYTHON_SRC)/configure" \
 	    --build="$(BUILD_TRIPLET)" \
 	    --host="$(HOST_TRIPLET)" \
+	    --with-builtin-hashlib-hashes=md5,sha1,sha256,sha512,sha3 \
 	    --with-build-python="$(BUILD_PYTHON)" \
 	    --without-ensurepip --disable-ipv6 --with-libm=no && \
 	  cp "$(PORT_DIR)/Modules.Setup.local.example" Modules/Setup.local && \

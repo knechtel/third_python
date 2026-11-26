@@ -49,6 +49,11 @@ double exp2(double value)
     return exp(value * 0x1.62e42fefa39efp-1);
 }
 
+double log2(double value)
+{
+    return log(value) * 0x1.71547652b82fep+0;
+}
+
 double nextafter(double from, double toward)
 {
     union { double value; uint64_t bits; } current = { from };

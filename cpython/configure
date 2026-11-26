@@ -3832,6 +3832,9 @@ then
 	*-*-wasi)
 	    ac_sys_system=WASI
 	    ;;
+	*-*-maios*)
+	    ac_sys_system=maios
+	    ;;
 	*)
 		# for now, limit cross builds to known configurations
 		MACHDEP="unknown"
@@ -3894,6 +3897,9 @@ if test "$cross_compiling" = yes; then
 		_host_cpu=$host_cpu
 		;;
 	wasm32-*-* | wasm64-*-*)
+		_host_cpu=$host_cpu
+		;;
+	*-*-maios*)
 		_host_cpu=$host_cpu
 		;;
 	*)
@@ -14397,7 +14403,7 @@ if test "x$ac_cv_lib_cma_pthread_create" = xyes; then :
 else
 
     case $ac_sys_system in #(
-  WASI) :
+  WASI|maios) :
     posix_threads=stub ;; #(
   *) :
     as_fn_error $? "could not find pthreads on your system" "$LINENO" 5

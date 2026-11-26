@@ -554,6 +554,9 @@ then
 	*-*-wasi)
 	    ac_sys_system=WASI
 	    ;;
+	*-*-maios*)
+	    ac_sys_system=maios
+	    ;;
 	*)
 		# for now, limit cross builds to known configurations
 		MACHDEP="unknown"
@@ -612,6 +615,9 @@ if test "$cross_compiling" = yes; then
 		_host_cpu=$host_cpu
 		;;
 	wasm32-*-* | wasm64-*-*)
+		_host_cpu=$host_cpu
+		;;
+	*-*-maios*)
 		_host_cpu=$host_cpu
 		;;
 	*)
@@ -4144,7 +4150,7 @@ pthread_create (NULL, NULL, start_routine, NULL)]])],[
     LIBS="$LIBS -lcma"
     ],[
     AS_CASE([$ac_sys_system],
-      [WASI], [posix_threads=stub],
+      [WASI|maios], [posix_threads=stub],
       [AC_MSG_ERROR([could not find pthreads on your system])]
     )
     ])])])])])])

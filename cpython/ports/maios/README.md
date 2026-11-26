@@ -9,21 +9,21 @@ funções para inicializar o interpretador, executar código e finalizar.
 O diretório `sysroot/usr/include` contém os headers freestanding mínimos usados
 para configurar e compilar o core sem incluir headers da glibc do hospedeiro.
 Eles descrevem a ABI e as funções atualmente esperadas pelo port; não são uma
-implementação completa de libc. O alvo `i686-pc-maios` é reconhecido por `config.sub` e
+implementação completa de libc. O alvo `x86_64-pc-maios` é reconhecido por `config.sub` e
 `configure`, que seleciona stubs de thread e desativa recursos Unix indisponíveis.
 
-Com um GCC que suporte `-m32`, a configuração local pode ser reproduzida assim
+Com um GCC que suporte `-m64`, a configuração local pode ser reproduzida assim
 (o build fica em `/tmp`):
 
 ```sh
 make -C third_party/cpython/ports/maios configure \
-  CC='gcc -m32' \
+  CC='gcc -m64' \
   SYSROOT="$PWD/third_party/cpython/ports/maios/sysroot" \
   BUILD_DIR=/tmp/maios-cpython-build
 make -C third_party/cpython/ports/maios core \
   BUILD_DIR=/tmp/maios-cpython-build
 make -C third_party/cpython/ports/maios adapter \
-  CC='gcc -m32' \
+  CC='gcc -m64' \
   SYSROOT="$PWD/third_party/cpython/ports/maios/sysroot" \
   BUILD_DIR=/tmp/maios-cpython-build
 ```
@@ -32,12 +32,12 @@ Para compilar o arquivo estático de stubs de runtime:
 
 ```sh
 make -C third_party/cpython/ports/maios runtime \
-  CC='gcc -m32' \
+  CC='gcc -m64' \
   SYSROOT="$PWD/third_party/cpython/ports/maios/sysroot" \
   BUILD_DIR=/tmp/maios-cpython-build
 ```
 
-Em um toolchain dedicado, use `CC=i686-pc-maios-gcc`; `SYSROOT` é opcional se
+Em um toolchain dedicado, use `CC=x86_64-pc-maios-gcc`; `SYSROOT` é opcional se
 ele já estiver embutido no compilador. O `pyconfig.h` produzido deve vir dessa
 configuração do alvo. Não reutilize um `pyconfig.h` gerado contra os headers
 Linux do host.

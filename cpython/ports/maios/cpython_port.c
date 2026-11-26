@@ -279,8 +279,12 @@ int maios_cpython_initialize(void)
     config.site_import = 0;
     config.parse_argv = 0;
     config.write_bytecode = 0;
+    config.module_search_paths_set = 1;
+    status = PyWideStringList_Append(&config.module_search_paths, L"/python311.zip");
 
-    status = PyConfig_SetBytesString(&config, &config.program_name, "python");
+    if (!PyStatus_Exception(status)) {
+        status = PyConfig_SetBytesString(&config, &config.program_name, "python");
+    }
     if (!PyStatus_Exception(status)) {
         status = Py_InitializeFromConfig(&config);
     }
@@ -370,6 +374,64 @@ int maios_cpython_run_file(const char *filename)
     }
     Py_DECREF(result);
     return 0;
+}
+
+int maios_cpython_django_admin(int argc, char **argv)
+{
+    PyObject *module;
+    PyObject *runner;
+    PyObject *arguments;
+    PyObject *result;
+    long exit_code;
+
+    if (!initialized || argc <= 0 || argv == NULL) return -1;
+    module = PyImport_ImportModule("maios_django_admin");
+    if (module == NULL) {
+        PyErr_Print();
+        return -1;
+    }
+    runner = PyObject_GetAttrString(module, "run_cli");
+    Py_DECREF(module);
+    if (runner == NULL) {
+        PyErr_Print();
+        return -1;
+    }
+    arguments = PyList_New(argc);
+    if (arguments == NULL) {
+        Py_DECREF(runner);
+        PyErr_Print();
+        return -1;
+    }
+    for (int index = 0; index < argc; ++index) {
+        PyObject *argument = PyUnicode_DecodeFSDefault(argv[index]);
+        if (argument == NULL) {
+            Py_DECREF(arguments);
+            Py_DECREF(runner);
+            PyErr_Print();
+            return -1;
+        }
+        if (PyList_SetItem(arguments, index, argument) < 0) {
+            Py_DECREF(argument);
+            Py_DECREF(arguments);
+            Py_DECREF(runner);
+            PyErr_Print();
+            return -1;
+        }
+    }
+    result = PyObject_CallFunctionObjArgs(runner, arguments, NULL);
+    Py_DECREF(arguments);
+    Py_DECREF(runner);
+    if (result == NULL) {
+        PyErr_Print();
+        return -1;
+    }
+    exit_code = PyLong_AsLong(result);
+    Py_DECREF(result);
+    if (exit_code == -1 && PyErr_Occurred()) {
+        PyErr_Print();
+        return -1;
+    }
+    return (int)exit_code;
 }
 
 int maios_cpython_repl(void)

@@ -60,6 +60,12 @@ __always_supported = ('md5', 'sha1', 'sha224', 'sha256', 'sha384', 'sha512',
                       'sha3_224', 'sha3_256', 'sha3_384', 'sha3_512',
                       'shake_128', 'shake_256')
 
+try:
+    import _blake2 as _blake2_module
+except ImportError:
+    __always_supported = tuple(name for name in __always_supported
+                                if not name.startswith('blake2'))
+
 
 algorithms_guaranteed = set(__always_supported)
 algorithms_available = set(__always_supported)

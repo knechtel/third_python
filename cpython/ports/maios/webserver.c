@@ -1,5 +1,6 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
+#include <ctype.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -7,6 +8,7 @@
 
 #define HTTP_REQUEST_MAX 2048u
 #define HTTP_BODY_MAX 16384u
+#define HTTP_RESPONSE_MAX (512u * 1024u)
 #define TCP_DATA_MAX 1460u
 #define SESSION_COUNT 16u
 #define SESSION_COOKIE "maios_session"
@@ -19,6 +21,8 @@ typedef struct {
 static web_session_t sessions[SESSION_COUNT];
 static unsigned next_session;
 static PyObject *active_session;
+static const char *active_request_headers;
+static size_t active_request_header_length;
 
 static int secure_session_id(char id[33])
 {
@@ -114,8 +118,113 @@ static void send_error(unsigned status, const char *reason)
     (void)send_all((const uint8_t *)header, used);
 }
 
+static int append_text(char *buffer, size_t capacity, size_t *used,
+                       const char *text, size_t length)
+{
+    if (length > capacity - *used) return 0;
+    memcpy(buffer + *used, text, length);
+    *used += length;
+    return 1;
+}
+
+static int send_wsgi_response(PyObject *response, const char *session_id,
+                              int fresh_session)
+{
+    if (!PyTuple_Check(response) || PyTuple_GET_SIZE(response) != 3) {
+        PyErr_SetString(PyExc_TypeError,
+                        "WSGI handler must return (status, headers, body)");
+        return 0;
+    }
+    PyObject *status_obj = PyTuple_GET_ITEM(response, 0);
+    PyObject *headers_obj = PyTuple_GET_ITEM(response, 1);
+    PyObject *body_obj = PyTuple_GET_ITEM(response, 2);
+    if (!PyUnicode_Check(status_obj) || !PyBytes_Check(body_obj)) {
+        PyErr_SetString(PyExc_TypeError, "invalid WSGI response values");
+        return 0;
+    }
+    const char *status = PyUnicode_AsUTF8(status_obj);
+    char *body;
+    Py_ssize_t body_length;
+    if (status == NULL || PyBytes_AsStringAndSize(body_obj, &body, &body_length) < 0)
+        return 0;
+    if (body_length > HTTP_RESPONSE_MAX) {
+        PyErr_SetString(PyExc_ValueError, "WSGI response exceeds 512 KiB limit");
+        return 0;
+    }
+    PyObject *headers = PySequence_Fast(headers_obj, "WSGI headers must be iterable");
+    if (headers == NULL) return 0;
+
+    char header[4096];
+    size_t used = 0;
+    int ok = append_text(header, sizeof(header), &used, "HTTP/1.1 ", 9) &&
+             append_text(header, sizeof(header), &used, status, strlen(status)) &&
+             append_text(header, sizeof(header), &used, "\r\n", 2);
+    int has_content_length = 0;
+    for (Py_ssize_t i = 0; ok && i < PySequence_Fast_GET_SIZE(headers); ++i) {
+        PyObject *pair = PySequence_Fast(PySequence_Fast_GET_ITEM(headers, i),
+                                         "WSGI header must be a pair");
+        if (pair == NULL) { ok = 0; break; }
+        if (PySequence_Fast_GET_SIZE(pair) != 2 ||
+            !PyUnicode_Check(PySequence_Fast_GET_ITEM(pair, 0)) ||
+            !PyUnicode_Check(PySequence_Fast_GET_ITEM(pair, 1))) {
+            Py_DECREF(pair);
+            PyErr_SetString(PyExc_TypeError, "WSGI header names and values must be strings");
+            ok = 0;
+            break;
+        }
+        const char *name = PyUnicode_AsUTF8(PySequence_Fast_GET_ITEM(pair, 0));
+        const char *value = PyUnicode_AsUTF8(PySequence_Fast_GET_ITEM(pair, 1));
+        if (name == NULL || value == NULL) ok = 0;
+        if (name && value) {
+            size_t name_len = strlen(name), value_len = strlen(value);
+            if (strchr(name, '\r') || strchr(name, '\n') || strchr(value, '\r') || strchr(value, '\n')) {
+                PyErr_SetString(PyExc_ValueError, "invalid newline in WSGI response header");
+                ok = 0;
+            } else {
+                if (name_len == 14 && !memcmp(name, "Content-Length", 14)) has_content_length = 1;
+                if (name_len == 10 && !memcmp(name, "Connection", 10)) {
+                    Py_DECREF(pair);
+                    continue;
+                }
+                ok = append_text(header, sizeof(header), &used, name, name_len) &&
+                     append_text(header, sizeof(header), &used, ": ", 2) &&
+                     append_text(header, sizeof(header), &used, value, value_len) &&
+                     append_text(header, sizeof(header), &used, "\r\n", 2);
+            }
+        }
+        Py_DECREF(pair);
+    }
+    Py_DECREF(headers);
+    if (ok && !has_content_length) {
+        char digits[16];
+        size_t count = 0;
+        size_t length = (size_t)body_length;
+        do { digits[count++] = (char)('0' + length % 10); length /= 10; } while (length);
+        ok = append_text(header, sizeof(header), &used, "Content-Length: ", 16);
+        while (ok && count) ok = append_text(header, sizeof(header), &used, &digits[--count], 1);
+        if (ok) ok = append_text(header, sizeof(header), &used, "\r\n", 2);
+    }
+    if (ok && fresh_session) {
+        const char *cookie = "Set-Cookie: " SESSION_COOKIE "=";
+        ok = append_text(header, sizeof(header), &used, cookie, strlen(cookie)) &&
+             append_text(header, sizeof(header), &used, session_id, 32) &&
+             append_text(header, sizeof(header), &used,
+                         "; Path=/; HttpOnly; SameSite=Lax\r\n",
+                         strlen("; Path=/; HttpOnly; SameSite=Lax\r\n"));
+    }
+    if (ok) ok = append_text(header, sizeof(header), &used, "Connection: close\r\n\r\n", 21);
+    if (!ok) {
+        if (!PyErr_Occurred()) PyErr_SetString(PyExc_OverflowError, "WSGI response headers too large");
+        return 0;
+    }
+    return send_all((const uint8_t *)header, used) &&
+           send_all((const uint8_t *)body, (size_t)body_length);
+}
+
 static int send_response(PyObject *response, const char *session_id, int fresh_session)
 {
+    if (PyTuple_Check(response))
+        return send_wsgi_response(response, session_id, fresh_session);
     const char *body;
     Py_ssize_t body_length;
     if (PyUnicode_Check(response)) {
@@ -162,6 +271,51 @@ static PyObject *webserver_session(PyObject *self, PyObject *args)
         return NULL;
     }
     Py_INCREF(active_session); return active_session;
+}
+
+static PyObject *webserver_request_headers(PyObject *self, PyObject *args)
+{
+    (void)self; (void)args;
+    if (!active_request_headers) {
+        PyErr_SetString(PyExc_RuntimeError,
+                        "request_headers() is only available while handling a request");
+        return NULL;
+    }
+    PyObject *headers = PyDict_New();
+    if (!headers) return NULL;
+    const char *end = active_request_headers + active_request_header_length;
+    const char *line = active_request_headers;
+    while (line + 1 < end && !(line[0] == '\r' && line[1] == '\n')) {
+        const char *line_end = line;
+        while (line_end + 1 < end && !(line_end[0] == '\r' && line_end[1] == '\n'))
+            ++line_end;
+        const char *colon = memchr(line, ':', (size_t)(line_end - line));
+        if (colon) {
+            const char *name_start = line, *name_end = colon;
+            const char *value_start = colon + 1, *value_end = line_end;
+            while (name_start < name_end && isspace((unsigned char)*name_start)) ++name_start;
+            while (name_end > name_start && isspace((unsigned char)name_end[-1])) --name_end;
+            while (value_start < value_end && isspace((unsigned char)*value_start)) ++value_start;
+            while (value_end > value_start && isspace((unsigned char)value_end[-1])) --value_end;
+            size_t name_length = (size_t)(name_end - name_start);
+            if (name_length && name_length < 128) {
+                char lower_name[128];
+                for (size_t i = 0; i < name_length; ++i)
+                    lower_name[i] = (char)tolower((unsigned char)name_start[i]);
+                PyObject *key = PyUnicode_FromStringAndSize(lower_name,
+                                                            (Py_ssize_t)name_length);
+                PyObject *value = PyUnicode_DecodeUTF8(value_start,
+                    (Py_ssize_t)(value_end - value_start), "replace");
+                if (!key || !value || PyDict_SetItem(headers, key, value) < 0) {
+                    Py_XDECREF(key); Py_XDECREF(value); Py_DECREF(headers);
+                    return NULL;
+                }
+                Py_DECREF(key); Py_DECREF(value);
+            }
+        }
+        line = line_end + 2;
+    }
+    return headers;
 }
 
 static int parse_content_length(const char *headers, size_t header_length, size_t *body_length)
@@ -278,12 +432,17 @@ static PyObject *webserver_serve(PyObject *self, PyObject *args, PyObject *kwarg
                 PyObject *session=get_session_data(request,header_length,session_id,&fresh_session);
                 active_session=session;
                 PyObject *body = session ? PyBytes_FromStringAndSize(request + header_length, (Py_ssize_t)expected_length) : NULL;
+                active_request_headers = line_end + 2;
+                active_request_header_length = header_length -
+                    (size_t)(active_request_headers - request);
                 PyObject *response = body ? PyObject_CallFunction(handler, "ssO", request, first_space + 1, body) : NULL;
                 if (response && !send_response(response,session_id,fresh_session)) {
                     if (PyErr_Occurred()) PyErr_Print();
                     send_error(500,"Internal Server Error");
                 }
                 active_session=NULL;
+                active_request_headers=NULL;
+                active_request_header_length=0;
                 Py_XDECREF(body);
                 if (session == NULL) { if (PyErr_Occurred()) PyErr_Print(); send_error(500,"Internal Server Error"); }
                 if (response == NULL) {
@@ -303,6 +462,8 @@ static PyMethodDef webserver_methods[] = {
      "serve(handler, port=8070) -> None\nRun a sequential HTTP server using handler(method, path)."},
     {"session", webserver_session, METH_NOARGS,
      "session() -> dict\nReturn the current request's persistent session dictionary."},
+    {"request_headers", webserver_request_headers, METH_NOARGS,
+     "request_headers() -> dict\nReturn the current request's HTTP headers in lowercase."},
     {NULL, NULL, 0, NULL},
 };
 

@@ -75,7 +75,11 @@ else:
     _mswindows = True
 
 # wasm32-emscripten and wasm32-wasi do not support processes
-_can_fork_exec = sys.platform not in {"emscripten", "wasi"}
+_can_fork_exec = (
+    sys.platform not in {"emscripten", "wasi", "maios"}
+    and hasattr(os, "fork")
+    and hasattr(os, "waitpid")
+)
 
 if _mswindows:
     import _winapi

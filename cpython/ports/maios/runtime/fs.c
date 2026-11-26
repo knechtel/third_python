@@ -12,6 +12,7 @@
 #define MAIOS_FD_FIRST 3
 #define MAIOS_FD_COUNT 8
 #define MAIOS_BLOCK_SIZE 1024
+#define MAIOS_PATH_LIMIT 1024
 
 extern int maios_python_read_char(void);
 extern void maios_python_write_char(char value);
@@ -31,6 +32,47 @@ static maios_fd_t descriptors[MAIOS_FD_COUNT];
 static int active_reader = -1;
 static int active_writer = -1;
 static uint32_t write_offset;
+
+static int valid_name(const char *path, char name[64]);
+
+static int enter_parent_directory(const char *path, char name[64],
+                                  char saved_cwd[MAIOS_PATH_LIMIT])
+{
+    if (path == NULL || !*path || !ext4_pwd(saved_cwd, MAIOS_PATH_LIMIT)) return 0;
+    const char *last_slash = NULL;
+    for (const char *p = path; *p; ++p) {
+        if (*p == '\\') return 0;
+        if (*p == '/') last_slash = p;
+    }
+    const char *basename = last_slash ? last_slash + 1 : path;
+    if (!valid_name(basename, name)) return 0;
+
+    char parent[MAIOS_PATH_LIMIT];
+    if (!last_slash) {
+        parent[0] = '.';
+        parent[1] = '\0';
+    } else {
+        size_t length = (size_t)(last_slash - path);
+        if (length == 0) {
+            parent[0] = '/';
+            parent[1] = '\0';
+        } else {
+            if (length >= sizeof(parent)) return 0;
+            memcpy(parent, path, length);
+            parent[length] = '\0';
+        }
+    }
+    if (!ext4_chdir(parent)) {
+        (void)ext4_chdir(saved_cwd);
+        return 0;
+    }
+    return 1;
+}
+
+static void leave_parent_directory(const char *saved_cwd)
+{
+    (void)ext4_chdir(saved_cwd);
+}
 
 static int fd_index(int fd)
 {
@@ -56,29 +98,43 @@ static int valid_name(const char *path, char name[64])
 
 int open(const char *path, int flags, ...)
 {
-    char name[64];
+    char name[64], saved_cwd[MAIOS_PATH_LIMIT];
     int index;
     int writing = (flags & O_ACCMODE) != O_RDONLY;
 
-    if (!valid_name(path, name)) { errno = ENOENT; return -1; }
+    if (!enter_parent_directory(path, name, saved_cwd)) { errno = ENOENT; return -1; }
     if (writing ? active_writer >= 0 : active_reader >= 0) {
+        leave_parent_directory(saved_cwd);
         errno = EBUSY;
         return -1;
     }
     for (index = 0; index < MAIOS_FD_COUNT && descriptors[index].active; ++index) { }
-    if (index == MAIOS_FD_COUNT) { errno = EMFILE; return -1; }
+    if (index == MAIOS_FD_COUNT) {
+        leave_parent_directory(saved_cwd);
+        errno = EMFILE;
+        return -1;
+    }
 
     maios_fd_t *descriptor = &descriptors[index];
     memset(descriptor, 0, sizeof(*descriptor));
     if (writing) {
-        if (!ext4_write_begin(name)) { errno = EIO; return -1; }
+        if (!ext4_write_begin(name)) {
+            leave_parent_directory(saved_cwd);
+            errno = EIO;
+            return -1;
+        }
         active_writer = index;
         write_offset = 0;
         descriptor->writing = 1;
     } else {
-        if (!ext4_read_start(name, &descriptor->size)) { errno = ENOENT; return -1; }
+        if (!ext4_read_start(name, &descriptor->size)) {
+            leave_parent_directory(saved_cwd);
+            errno = ENOENT;
+            return -1;
+        }
         active_reader = index;
     }
+    leave_parent_directory(saved_cwd);
     strcpy(descriptor->name, name);
     descriptor->active = 1;
     return index + MAIOS_FD_FIRST;
@@ -204,13 +260,18 @@ static void fill_stat(struct stat *result, mode_t type, uint32_t size)
 
 int stat(const char *path, struct stat *result)
 {
-    char name[64];
+    char name[64], saved_cwd[MAIOS_PATH_LIMIT];
     uint32_t size;
-    if (!valid_name(path, name)) { errno = ENOENT; return -1; }
-    if (active_reader >= 0) { errno = EBUSY; return -1; }
+    if (!enter_parent_directory(path, name, saved_cwd)) { errno = ENOENT; return -1; }
+    if (active_reader >= 0) {
+        leave_parent_directory(saved_cwd);
+        errno = EBUSY;
+        return -1;
+    }
     if (ext4_read_start(name, &size)) {
         ext4_read_end();
         fill_stat(result, S_IFREG, size);
+        leave_parent_directory(saved_cwd);
         return 0;
     }
     ext4_entry_t entries[64];
@@ -218,9 +279,11 @@ int stat(const char *path, struct stat *result)
     for (size_t i = 0; i < count; ++i) {
         if (strcmp(entries[i].name, name) == 0 && entries[i].directory) {
             fill_stat(result, S_IFDIR, 0);
+            leave_parent_directory(saved_cwd);
             return 0;
         }
     }
+    leave_parent_directory(saved_cwd);
     errno = ENOENT;
     return -1;
 }
