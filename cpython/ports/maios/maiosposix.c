@@ -66,8 +66,9 @@ static int maios_stat_path(const char *path, long *mode, uint32_t *size)
     }
 
     int found = 0;
-    if (ext4_read_start(name, size)) {
-        ext4_read_end();
+    uint32_t inode;
+    if (ext4_inode_number(name, &inode) && ext4_inode_size(inode, size) &&
+        ext4_entry_type(name) != 2) {
         *mode = 0100000;
         found = 1;
     } else {

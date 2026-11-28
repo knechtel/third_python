@@ -147,7 +147,7 @@ def _extract_debug_templates():
             name = member[len(prefix):]
             if name not in (
                 "csrf_403.html", "technical_404.html", "technical_500.html",
-                "technical_500.txt", "default_urlconf.html",
+                "technical_500.txt", "default_urlconf.html", "i18n_catalog.js",
             ):
                 continue
             with archive.open(member) as source, open(destination + "/" + name, "wb") as output:
@@ -189,6 +189,11 @@ def _extract_admin_static():
             relative = member[len(prefix):]
             target = destination + "/" + relative
             _ensure_directory(os.path.dirname(target))
+            try:
+                if os.stat(target).st_size == archive.getinfo(member).file_size:
+                    continue
+            except OSError:
+                pass
             with archive.open(member) as source, open(target, "wb") as output:
                 while True:
                     chunk = source.read(1024)
@@ -374,6 +379,8 @@ def _runserver(arguments):
         debug.builtin_template_path = debug_template_path
         import django.views.csrf as csrf_view
         csrf_view.builtin_template_path = debug_template_path
+        import django.views.i18n as i18n_view
+        i18n_view.builtin_template_path = debug_template_path
         _install_app_template_loader()
         _install_utc_timezone()
         settings.USE_TZ = False
@@ -381,6 +388,8 @@ def _runserver(arguments):
             raise RuntimeError("o modulo de configuracao nao define ROOT_URLCONF")
         application = get_wsgi_application()
     except Exception as error:
+        import traceback
+        traceback.print_exc()
         print("runserver: nao foi possivel carregar as configuracoes " +
               settings_module + ": " + str(error), file=sys.stderr)
         return 1

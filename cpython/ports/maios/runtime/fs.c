@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include "ext4.h"
+#include "virtio_blk.h"
 
 #define MAIOS_FD_FIRST 3
 #define MAIOS_FD_COUNT 8
@@ -195,6 +196,8 @@ ssize_t read(int fd, void *buffer, size_t count)
         if (chunk > count - copied) chunk = count - copied;
         if (!descriptor->cache_valid || descriptor->cached_block != block) {
             if (!ext4_read_block(block, descriptor->cache)) {
+                fprintf(stderr, "maiOs read error: %s block %u virtio %d\n",
+                        descriptor->name, block, virtio_blk_last_error());
                 errno = EIO;
                 return copied ? (ssize_t)copied : -1;
             }
