@@ -3,8 +3,22 @@
 from io import BytesIO
 import os
 import sys
+import zipfile
 
 import webserver
+
+_DRF_STATIC_CACHE = {}
+
+
+def _drf_static(relative):
+    member = "rest_framework/static/" + relative
+    if member not in _DRF_STATIC_CACHE:
+        try:
+            with zipfile.ZipFile("/python311.zip") as archive:
+                _DRF_STATIC_CACHE[member] = archive.read(member)
+        except (KeyError, OSError, zipfile.BadZipFile):
+            return None
+    return _DRF_STATIC_CACHE[member]
 
 
 def _static_response(path, method):
@@ -13,10 +27,15 @@ def _static_response(path, method):
     if not relative or any(part in ("", ".", "..") for part in parts):
         return "404 Not Found", [("Content-Type", "text/plain")], b"Not found"
     filename = os.path.join(os.getcwd(), ".maios_django_static", *parts)
-    if not os.path.isfile(filename):
+    if relative.startswith("rest_framework/"):
+        content = _drf_static(relative)
+    elif os.path.isfile(filename):
+        with open(filename, "rb") as source:
+            content = source.read()
+    else:
+        content = None
+    if content is None:
         return "404 Not Found", [("Content-Type", "text/plain")], b"Not found"
-    with open(filename, "rb") as source:
-        content = source.read()
     extension = os.path.splitext(filename)[1].lower()
     content_type = {
         ".css": "text/css; charset=utf-8",

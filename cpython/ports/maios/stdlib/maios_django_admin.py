@@ -159,16 +159,20 @@ def _extract_debug_templates():
 
 
 def _extract_app_templates():
-    """Expose Django app templates as ext4 paths for pathlib-based loaders."""
+    """Expose app templates from the Python ZIP as ext4 paths for Django."""
     destination = ".maios_django_apps"
     _ensure_directory(destination)
     with zipfile.ZipFile(ARCHIVE) as archive:
         for member in archive.namelist():
-            if (member.endswith("/") or not member.startswith("django/") or
-                    "/templates/" not in member):
+            if member.endswith("/") or "/templates/" not in member:
                 continue
             target = destination + "/" + member
             _ensure_directory(os.path.dirname(target))
+            try:
+                if os.stat(target).st_size == archive.getinfo(member).file_size:
+                    continue
+            except OSError:
+                pass
             with archive.open(member) as source, open(target, "wb") as output:
                 while True:
                     chunk = source.read(1024)
@@ -251,13 +255,11 @@ def _install_utc_timezone():
     import zoneinfo
     from django.utils import timezone as django_timezone
 
-    original_zone_info = zoneinfo.ZoneInfo
-
     def zone_info(key):
-        if key in ("UTC", "Etc/UTC", "GMT", "Etc/GMT", "UCT",
-                   "Universal", "Zulu"):
-            return datetime_timezone.utc
-        return original_zone_info(key)
+        # The maiOs image has no IANA tzdata database. Django's exception
+        # reporter may resolve TIME_ZONE even when USE_TZ is disabled, so use
+        # UTC for every key instead of letting ZoneInfo try the missing files.
+        return datetime_timezone.utc
 
     zoneinfo.ZoneInfo = zone_info
     django_timezone.ZoneInfo = zone_info
@@ -312,10 +314,20 @@ def _reset_settings():
     # must be rebuilt together after each management command.
     global _active_settings_module
     project_root = (_active_settings_module or "").split(".", 1)[0]
+    package_roots = {"rest_framework"}
+    try:
+        from django.conf import settings as current_settings
+        if current_settings.configured:
+            for app in current_settings.INSTALLED_APPS:
+                package_roots.add(app.split(".", 1)[0])
+    except Exception:
+        pass
     for name in list(sys.modules):
         if (name == "django" or name.startswith("django.") or
                 (project_root and (name == project_root or
-                                   name.startswith(project_root + ".")))):
+                                   name.startswith(project_root + "."))) or
+                any(name == root or name.startswith(root + ".")
+                    for root in package_roots)):
             del sys.modules[name]
     _active_settings_module = None
     env_data = getattr(os.environ, "_data", None)
@@ -384,6 +396,7 @@ def _runserver(arguments):
         _install_app_template_loader()
         _install_utc_timezone()
         settings.USE_TZ = False
+        settings.TIME_ZONE = "UTC"
         if not hasattr(settings, "ROOT_URLCONF"):
             raise RuntimeError("o modulo de configuracao nao define ROOT_URLCONF")
         application = get_wsgi_application()
