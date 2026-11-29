@@ -10,6 +10,7 @@
 
 extern int maios_python_read_char(void);
 extern void maios_python_write_char(char value);
+extern void maios_fs_reset(void);
 
 typedef struct {
     PyObject_HEAD
@@ -385,6 +386,8 @@ int maios_cpython_django_admin(int argc, char **argv)
     long exit_code;
 
     if (!initialized || argc <= 0 || argv == NULL) return -1;
+    /* Each django-admin command starts with a clean ext4 descriptor state. */
+    maios_fs_reset();
     module = PyImport_ImportModule("maios_django_admin");
     if (module == NULL) {
         PyErr_Print();
@@ -419,6 +422,7 @@ int maios_cpython_django_admin(int argc, char **argv)
         }
     }
     result = PyObject_CallFunctionObjArgs(runner, arguments, NULL);
+    maios_fs_reset();
     Py_DECREF(arguments);
     Py_DECREF(runner);
     if (result == NULL) {

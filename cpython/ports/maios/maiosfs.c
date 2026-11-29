@@ -7,6 +7,8 @@
 #define MAIOSFS_MAX_FILE_SIZE (64u * 1024u)
 #define MAIOSFS_MAX_NAME 63u
 
+extern void maios_fs_recover_writer(void);
+
 static int checked_name(const char *name)
 {
     size_t length = 0;
@@ -144,10 +146,18 @@ static PyObject *maiosfs_remove(PyObject *self, PyObject *args)
     Py_RETURN_NONE;
 }
 
+static PyObject *maiosfs_recover_writer(PyObject *self, PyObject *Py_UNUSED(ignored))
+{
+    (void)self;
+    maios_fs_recover_writer();
+    Py_RETURN_NONE;
+}
+
 static PyMethodDef maiosfs_methods[] = {
     {"read", maiosfs_read, METH_VARARGS, "Read a file from the current ext4 directory."},
     {"write", maiosfs_write, METH_VARARGS, "Write bytes to a file in the current ext4 directory."},
     {"remove", maiosfs_remove, METH_VARARGS, "Remove a file from the current ext4 directory."},
+    {"_recover_writer", maiosfs_recover_writer, METH_NOARGS, "Finish a pending ext4 write before opening another output file."},
     {NULL, NULL, 0, NULL},
 };
 

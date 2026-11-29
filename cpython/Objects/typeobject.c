@@ -3411,8 +3411,11 @@ PyType_FromModuleAndSpec(PyObject *module, PyType_Spec *spec, PyObject *bases)
     res_start = (char*)res;
 
     if (spec->name == NULL) {
-        PyErr_SetString(PyExc_SystemError,
-                        "Type spec does not define the name field.");
+        PyErr_Format(PyExc_SystemError,
+                     "Type spec does not define the name field "
+                     "(spec=%p, basicsize=%d, itemsize=%d, flags=%u, slots=%p).",
+                     spec, spec->basicsize, spec->itemsize, spec->flags,
+                     spec->slots);
         goto fail;
     }
 

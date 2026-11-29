@@ -9,11 +9,19 @@ from io import BytesIO
 import sys
 import zipfile
 from collections import namedtuple
+import maiosfs
 
 
 ARCHIVE = "/python311.zip"
 _active_settings_module = None
 _translation_catalog_data = {}
+
+
+def _open_output(path):
+    # Django may leave an ext4 writer pending after a failed import or write.
+    # Complete it before opening the next generated file.
+    maiosfs._recover_writer()
+    return open(path, "wb")
 
 
 def _install_archive_translations():
@@ -79,7 +87,7 @@ def _install_auth_password_list():
     destination = os.path.join(destination_dir, "common-passwords.txt")
     with zipfile.ZipFile(ARCHIVE) as archive:
         data = archive.read("django/contrib/auth/common-passwords.txt")
-    with open(destination, "wb") as output:
+    with _open_output(destination) as output:
         output.write(data)
 
     def init(self, password_list_path=default_path):
@@ -127,7 +135,7 @@ def _extract_template(kind):
             _ensure_directory(os.path.dirname(target))
             if os.path.exists(target):
                 continue
-            with archive.open(member) as source, open(target, "wb") as output:
+            with archive.open(member) as source, _open_output(target) as output:
                 while True:
                     chunk = source.read(1024)
                     if not chunk:
@@ -150,7 +158,7 @@ def _extract_debug_templates():
                 "technical_500.txt", "default_urlconf.html", "i18n_catalog.js",
             ):
                 continue
-            with archive.open(member) as source, open(destination + "/" + name, "wb") as output:
+            with archive.open(member) as source, _open_output(destination + "/" + name) as output:
                 while True:
                     chunk = source.read(1024)
                     if not chunk:
@@ -173,7 +181,7 @@ def _extract_app_templates():
                     continue
             except OSError:
                 pass
-            with archive.open(member) as source, open(target, "wb") as output:
+            with archive.open(member) as source, _open_output(target) as output:
                 while True:
                     chunk = source.read(1024)
                     if not chunk:
@@ -198,7 +206,7 @@ def _extract_admin_static():
                     continue
             except OSError:
                 pass
-            with archive.open(member) as source, open(target, "wb") as output:
+            with archive.open(member) as source, _open_output(target) as output:
                 while True:
                     chunk = source.read(1024)
                     if not chunk:

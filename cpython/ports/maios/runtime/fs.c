@@ -26,11 +26,10 @@ typedef struct {
     uint32_t cached_block;
     int cache_valid;
     uint8_t cache[MAIOS_BLOCK_SIZE];
-    char name[64];
+    char name[MAIOS_PATH_LIMIT];
 } maios_fd_t;
 
 static maios_fd_t descriptors[MAIOS_FD_COUNT];
-static int active_reader = -1;
 static int active_writer = -1;
 static uint32_t write_offset;
 
@@ -104,7 +103,11 @@ int open(const char *path, int flags, ...)
     int writing = (flags & O_ACCMODE) != O_RDONLY;
 
     if (!enter_parent_directory(path, name, saved_cwd)) { errno = ENOENT; return -1; }
-    if (writing ? active_writer >= 0 : active_reader >= 0) {
+    if (writing && active_writer >= 0) {
+        if (active_writer < MAIOS_FD_COUNT && descriptors[active_writer].active)
+            fprintf(stderr, "maiOs: writer still open for %s\n", descriptors[active_writer].name);
+        else
+            fprintf(stderr, "maiOs: stale writer slot %d\n", active_writer);
         leave_parent_directory(saved_cwd);
         errno = EBUSY;
         return -1;
@@ -133,10 +136,27 @@ int open(const char *path, int flags, ...)
             errno = ENOENT;
             return -1;
         }
-        active_reader = index;
+        ext4_read_end();
+        char parent[MAIOS_PATH_LIMIT];
+        if (!ext4_pwd(parent, sizeof(parent))) {
+            leave_parent_directory(saved_cwd);
+            errno = ENAMETOOLONG;
+            return -1;
+        }
+        size_t parent_length = strlen(parent), name_length = strlen(name);
+        int add_slash = parent_length > 1;
+        if (parent_length + (size_t)add_slash + name_length >= sizeof(descriptor->name)) {
+            leave_parent_directory(saved_cwd);
+            errno = ENAMETOOLONG;
+            return -1;
+        }
+        memcpy(descriptor->name, parent, parent_length);
+        size_t path_length = parent_length;
+        if (add_slash) descriptor->name[path_length++] = '/';
+        memcpy(descriptor->name + path_length, name, name_length + 1);
     }
     leave_parent_directory(saved_cwd);
-    strcpy(descriptor->name, name);
+    if (writing) strcpy(descriptor->name, name);
     descriptor->active = 1;
     return index + MAIOS_FD_FIRST;
 }
@@ -157,14 +177,34 @@ int close(int fd)
     }
     maios_fd_t *descriptor = &descriptors[index];
     if (descriptor->writing) {
-        if (!ext4_write_finish(write_offset)) { errno = EIO; return -1; }
+        int ok = ext4_write_finish(write_offset);
         active_writer = -1;
-    } else {
-        ext4_read_end();
-        active_reader = -1;
+        memset(descriptor, 0, sizeof(*descriptor));
+        if (!ok) { errno = EIO; return -1; }
+        return 0;
     }
     memset(descriptor, 0, sizeof(*descriptor));
     return 0;
+}
+
+/* Recover descriptors left open when a Python command exits through an error. */
+void maios_fs_reset(void)
+{
+    if (active_writer >= 0) {
+        (void)ext4_write_finish(write_offset);
+        active_writer = -1;
+    }
+    memset(descriptors, 0, sizeof(descriptors));
+}
+
+void maios_fs_recover_writer(void)
+{
+    if (active_writer < 0) return;
+    int index = active_writer;
+    (void)ext4_write_finish(write_offset);
+    active_writer = -1;
+    if (index < MAIOS_FD_COUNT)
+        memset(&descriptors[index], 0, sizeof(descriptors[index]));
 }
 
 ssize_t read(int fd, void *buffer, size_t count)
@@ -184,8 +224,21 @@ ssize_t read(int fd, void *buffer, size_t count)
     if (index < 0 || descriptors[index].writing) { errno = EBADF; return -1; }
     maios_fd_t *descriptor = &descriptors[index];
     if (descriptor->offset >= descriptor->size) return 0;
+    if (count == 0) return 0;
     if (count > descriptor->size - descriptor->offset)
         count = descriptor->size - descriptor->offset;
+
+    uint32_t opened_size;
+    if (!ext4_read_start(descriptor->name, &opened_size)) {
+        errno = EIO;
+        return -1;
+    }
+    if (descriptor->offset >= opened_size) {
+        ext4_read_end();
+        return 0;
+    }
+    if (count > opened_size - descriptor->offset)
+        count = opened_size - descriptor->offset;
 
     uint8_t *out = buffer;
     size_t copied = 0;
@@ -198,6 +251,7 @@ ssize_t read(int fd, void *buffer, size_t count)
             if (!ext4_read_block(block, descriptor->cache)) {
                 fprintf(stderr, "maiOs read error: %s block %u virtio %d\n",
                         descriptor->name, block, virtio_blk_last_error());
+                ext4_read_end();
                 errno = EIO;
                 return copied ? (ssize_t)copied : -1;
             }
@@ -208,6 +262,7 @@ ssize_t read(int fd, void *buffer, size_t count)
         descriptor->offset += (uint32_t)chunk;
         copied += chunk;
     }
+    ext4_read_end();
     return (ssize_t)copied;
 }
 
@@ -266,11 +321,6 @@ int stat(const char *path, struct stat *result)
     char name[64], saved_cwd[MAIOS_PATH_LIMIT];
     uint32_t size;
     if (!enter_parent_directory(path, name, saved_cwd)) { errno = ENOENT; return -1; }
-    if (active_reader >= 0) {
-        leave_parent_directory(saved_cwd);
-        errno = EBUSY;
-        return -1;
-    }
     if (ext4_read_start(name, &size)) {
         ext4_read_end();
         fill_stat(result, S_IFREG, size);
