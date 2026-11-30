@@ -76,7 +76,7 @@ def _install_archive_translations():
     gettext._maios_archive_translations = True
 
 
-def _install_auth_password_list():
+def _install_auth_password_list(extract=True):
     import django.contrib.auth.password_validation as password_validation
 
     default_path = password_validation.CommonPasswordValidator.DEFAULT_PASSWORD_LIST_PATH
@@ -85,10 +85,11 @@ def _install_auth_password_list():
                                    "django", "contrib", "auth")
     _ensure_directory(destination_dir)
     destination = os.path.join(destination_dir, "common-passwords.txt")
-    with zipfile.ZipFile(ARCHIVE) as archive:
-        data = archive.read("django/contrib/auth/common-passwords.txt")
-    with _open_output(destination) as output:
-        output.write(data)
+    if extract:
+        with zipfile.ZipFile(ARCHIVE) as archive:
+            data = archive.read("django/contrib/auth/common-passwords.txt")
+        with _open_output(destination) as output:
+            output.write(data)
 
     def init(self, password_list_path=default_path):
         if password_list_path is default_path:
@@ -166,7 +167,7 @@ def _extract_debug_templates():
                     output.write(chunk)
 
 
-def _extract_app_templates():
+def _extract_app_templates(force=False):
     """Expose app templates from the Python ZIP as ext4 paths for Django."""
     destination = ".maios_django_apps"
     _ensure_directory(destination)
@@ -177,7 +178,7 @@ def _extract_app_templates():
             target = destination + "/" + member
             _ensure_directory(os.path.dirname(target))
             try:
-                if os.stat(target).st_size == archive.getinfo(member).file_size:
+                if not force and os.stat(target).st_size == archive.getinfo(member).file_size:
                     continue
             except OSError:
                 pass
@@ -189,7 +190,7 @@ def _extract_app_templates():
                     output.write(chunk)
 
 
-def _extract_admin_static():
+def _extract_admin_static(force=False):
     """Install Django admin static assets under the WSGI static root."""
     destination = ".maios_django_static"
     _ensure_directory(destination)
@@ -202,7 +203,7 @@ def _extract_admin_static():
             target = destination + "/" + relative
             _ensure_directory(os.path.dirname(target))
             try:
-                if os.stat(target).st_size == archive.getinfo(member).file_size:
+                if not force and os.stat(target).st_size == archive.getinfo(member).file_size:
                     continue
             except OSError:
                 pass
@@ -212,6 +213,35 @@ def _extract_admin_static():
                     if not chunk:
                         break
                     output.write(chunk)
+
+
+
+def _prepare_django_resources():
+    """Reuse resources extracted for this exact archive in this project."""
+    marker = ".maios_django_resources"
+    from _maios_resource_id import RESOURCE_ID
+    signature = "1:" + RESOURCE_ID
+    required = (
+        ".maios_debug_templates/technical_500.html",
+        ".maios_django_apps/django/contrib/auth/common-passwords.txt",
+        ".maios_django_static/admin/css/base.css",
+        ".maios_django_apps/django/contrib/admin/templates/admin/base.html",
+    )
+    try:
+        with open(marker, "r") as source:
+            ready = source.read() == signature
+        ready = ready and all(os.path.isfile(path) for path in required)
+    except OSError:
+        ready = False
+    if not ready:
+        _extract_debug_templates()
+        _extract_app_templates(force=True)
+        _extract_admin_static(force=True)
+    _install_auth_password_list(extract=not ready)
+    if not ready:
+        # A failed extraction must not leave a valid marker for the next run.
+        with _open_output(marker) as output:
+            output.write(signature.encode("ascii"))
 
 
 def _install_app_template_loader():
@@ -375,6 +405,7 @@ def _runserver(arguments):
     _set_settings_module(settings_module)
     from django.conf import settings
     from django.core.wsgi import get_wsgi_application
+    maiosfs._startup_stage(3)
 
     # The maiOs POSIX shim has no real process environment. Django's normal
     # LazySettings lookup can therefore fall back to global_settings even
@@ -388,11 +419,10 @@ def _runserver(arguments):
         for name in dir(project_settings):
             if name.isupper():
                 setattr(settings, name, getattr(project_settings, name))
+        maiosfs._startup_stage(4)
         _install_archive_translations()
-        _install_auth_password_list()
-        _extract_debug_templates()
-        _extract_app_templates()
-        _extract_admin_static()
+        _prepare_django_resources()
+        maiosfs._startup_stage(5)
         from django.views import debug
         debug_template_path = lambda name: debug.Path(
             os.path.join(os.getcwd(), ".maios_debug_templates", name))
@@ -408,6 +438,7 @@ def _runserver(arguments):
         if not hasattr(settings, "ROOT_URLCONF"):
             raise RuntimeError("o modulo de configuracao nao define ROOT_URLCONF")
         application = get_wsgi_application()
+        maiosfs._startup_stage(6)
     except Exception as error:
         import traceback
         traceback.print_exc()
@@ -417,6 +448,7 @@ def _runserver(arguments):
     if not settings.ALLOWED_HOSTS:
         settings.ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
     from maios_wsgi import serve
+    maiosfs._startup_stage(7)
 
     print("Django WSGI ouvindo na porta", port)
     serve(application, port)
@@ -425,6 +457,8 @@ def _runserver(arguments):
 
 def run_cli(arguments):
     argv = list(arguments)
+    if len(argv) > 1 and argv[1] == "runserver":
+        maiosfs._startup_stage(2)
     _reset_settings()
     # Management commands such as migrate initialize Django's app registry
     # without passing through _runserver, so install archive-backed gettext

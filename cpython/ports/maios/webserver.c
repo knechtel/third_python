@@ -6,6 +6,8 @@
 
 #include "../../../../net.h"
 
+extern void maios_django_perf_stage(unsigned int stage);
+
 #define HTTP_REQUEST_MAX 2048u
 #define HTTP_BODY_MAX 16384u
 #define HTTP_RESPONSE_MAX (512u * 1024u)
@@ -359,6 +361,23 @@ static int parse_content_length(const char *headers, size_t header_length, size_
     return 1;
 }
 
+/* Inspect framing before choosing a connection for the synchronous handler. */
+static int http_request_ready(const uint8_t *data, uint16_t length)
+{
+    size_t header_length=0, body_length=0;
+    for(size_t i=3;i<length;++i) {
+        if(data[i-3]=='\r'&&data[i-2]=='\n'&&data[i-1]=='\r'&&data[i]=='\n') {
+            header_length=i+1;break;
+        }
+    }
+    if(!header_length)return length>=HTTP_REQUEST_MAX;
+    if(header_length>HTTP_REQUEST_MAX)return 1;
+    char header[HTTP_REQUEST_MAX+1];
+    memcpy(header,data,header_length);header[header_length]='\0';
+    if(!parse_content_length(header,header_length,&body_length))return 1;
+    return length>=header_length+body_length;
+}
+
 static PyObject *webserver_serve(PyObject *self, PyObject *args, PyObject *kwargs)
 {
     static char *keywords[] = {"handler", "port", NULL};
@@ -386,9 +405,11 @@ static PyObject *webserver_serve(PyObject *self, PyObject *args, PyObject *kwarg
         }
     }
 
+    maios_django_perf_stage(8);
+    net_tcp_server_begin((uint16_t)port,http_request_ready);
     for (;;) {
         int accepted=net_tcp_accept((uint16_t)port);
-        if(accepted<0){net_clear_interrupt();PyErr_SetNone(PyExc_KeyboardInterrupt);return NULL;}
+        if(accepted<0){net_tcp_server_end();net_clear_interrupt();PyErr_SetNone(PyExc_KeyboardInterrupt);return NULL;}
         if(!accepted)continue;
         char request[HTTP_REQUEST_MAX + HTTP_BODY_MAX + 1];
         size_t used = 0;
@@ -398,10 +419,16 @@ static PyObject *webserver_serve(PyObject *self, PyObject *args, PyObject *kwarg
             uint8_t chunk[512];
             uint16_t received = 0;
             int result = net_tcp_receive(chunk, sizeof(chunk), &received);
-            if(result==-2){net_clear_interrupt();(void)net_tcp_close();PyErr_SetNone(PyExc_KeyboardInterrupt);return NULL;}
+            if(result==-2){net_clear_interrupt();(void)net_tcp_close();net_tcp_server_end();PyErr_SetNone(PyExc_KeyboardInterrupt);return NULL;}
             if (result <= 0) break;
             for (uint16_t i = 0; i < received && used < sizeof(request) - 1; ++i) {
                 request[used++] = (char)chunk[i];
+                if (header_length == 0 && used >= HTTP_REQUEST_MAX &&
+                    !(used >= 4 && request[used - 4] == '\r' && request[used - 3] == '\n' &&
+                      request[used - 2] == '\r' && request[used - 1] == '\n')) {
+                    malformed = 1;
+                    break;
+                }
                 if (header_length == 0 && used >= 4 && request[used - 4] == '\r' && request[used - 3] == '\n' &&
                     request[used - 2] == '\r' && request[used - 1] == '\n') {
                     header_length = used;

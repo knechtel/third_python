@@ -8,6 +8,7 @@
 #define MAIOSFS_MAX_NAME 63u
 
 extern void maios_fs_recover_writer(void);
+extern void maios_django_perf_stage(unsigned int stage);
 
 static int checked_name(const char *name)
 {
@@ -153,11 +154,21 @@ static PyObject *maiosfs_recover_writer(PyObject *self, PyObject *Py_UNUSED(igno
     Py_RETURN_NONE;
 }
 
+static PyObject *maiosfs_startup_stage(PyObject *self, PyObject *args)
+{
+    unsigned int stage;
+    (void)self;
+    if (!PyArg_ParseTuple(args, "I:_startup_stage", &stage)) return NULL;
+    maios_django_perf_stage(stage);
+    Py_RETURN_NONE;
+}
+
 static PyMethodDef maiosfs_methods[] = {
     {"read", maiosfs_read, METH_VARARGS, "Read a file from the current ext4 directory."},
     {"write", maiosfs_write, METH_VARARGS, "Write bytes to a file in the current ext4 directory."},
     {"remove", maiosfs_remove, METH_VARARGS, "Remove a file from the current ext4 directory."},
     {"_recover_writer", maiosfs_recover_writer, METH_NOARGS, "Finish a pending ext4 write before opening another output file."},
+    {"_startup_stage", maiosfs_startup_stage, METH_VARARGS, "Record a Django startup milestone."},
     {NULL, NULL, 0, NULL},
 };
 

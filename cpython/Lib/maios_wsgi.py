@@ -7,18 +7,48 @@ import zipfile
 
 import webserver
 
-_DRF_STATIC_CACHE = {}
+# Generated Django/DRF assets do not change during a server run.  Bound the
+# cache so a large number of files cannot consume all available guest memory.
+_STATIC_CACHE_LIMIT = 2 * 1024 * 1024
+_STATIC_CACHE = {}
+_static_cache_bytes = 0
 
 
-def _drf_static(relative):
-    member = "rest_framework/static/" + relative
-    if member not in _DRF_STATIC_CACHE:
+def _cache_static(key, content):
+    global _static_cache_bytes
+    if len(content) > _STATIC_CACHE_LIMIT:
+        return content
+    while _STATIC_CACHE and _static_cache_bytes + len(content) > _STATIC_CACHE_LIMIT:
+        oldest = next(iter(_STATIC_CACHE))
+        _static_cache_bytes -= len(_STATIC_CACHE.pop(oldest))
+    _STATIC_CACHE[key] = content
+    _static_cache_bytes += len(content)
+    return content
+
+
+def _generated_static(relative, filename):
+    key = (os.getcwd(), relative)
+    if key in _STATIC_CACHE:
+        return _STATIC_CACHE[key]
+    if relative.startswith("rest_framework/"):
         try:
             with zipfile.ZipFile("/python311.zip") as archive:
-                _DRF_STATIC_CACHE[member] = archive.read(member)
+                content = archive.read("rest_framework/static/" + relative)
         except (KeyError, OSError, zipfile.BadZipFile):
             return None
-    return _DRF_STATIC_CACHE[member]
+    else:
+        try:
+            with open(filename, "rb") as source:
+                content = source.read()
+        except OSError:
+            return None
+    return _cache_static(key, content)
+
+
+def _reset_static_cache():
+    global _static_cache_bytes
+    _STATIC_CACHE.clear()
+    _static_cache_bytes = 0
 
 
 def _static_response(path, method):
@@ -27,13 +57,14 @@ def _static_response(path, method):
     if not relative or any(part in ("", ".", "..") for part in parts):
         return "404 Not Found", [("Content-Type", "text/plain")], b"Not found"
     filename = os.path.join(os.getcwd(), ".maios_django_static", *parts)
-    if relative.startswith("rest_framework/"):
-        content = _drf_static(relative)
-    elif os.path.isfile(filename):
-        with open(filename, "rb") as source:
-            content = source.read()
+    if relative.startswith(("admin/", "rest_framework/")):
+        content = _generated_static(relative, filename)
     else:
-        content = None
+        try:
+            with open(filename, "rb") as source:
+                content = source.read()
+        except OSError:
+            content = None
     if content is None:
         return "404 Not Found", [("Content-Type", "text/plain")], b"Not found"
     extension = os.path.splitext(filename)[1].lower()
@@ -126,4 +157,5 @@ def _handler(application, port):
 
 def serve(application, port=8070):
     """Serve a WSGI application on the maiOs TCP stack."""
+    _reset_static_cache()
     return webserver.serve(_handler(application, port), port)

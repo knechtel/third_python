@@ -4,9 +4,30 @@
 
 #include "sqlite3.h"
 #include "ext4.h"
+#include "virtio_blk.h"
 
 #define DB_LIMIT (4u * 1024u * 1024u)
 #define BLOCK_SIZE 1024u
+
+extern void maios_python_write_char(char value);
+
+static void report_write_failure(const char *stage, sqlite3_int64 offset)
+{
+    int show_error = stage[0] == 's';
+    while (*stage) maios_python_write_char(*stage++);
+    const char *label = " offset=";
+    while (*label) maios_python_write_char(*label++);
+    char digits[16];
+    unsigned count = 0;
+    do { digits[count++] = (char)('0' + offset % 10); offset /= 10; } while (offset && count < sizeof(digits));
+    while (count) maios_python_write_char(digits[--count]);
+    if (show_error) {
+        unsigned error = (unsigned)virtio_blk_last_error();
+        maios_python_write_char(' ');
+        maios_python_write_char((char)('0' + error));
+    }
+    maios_python_write_char('\n');
+}
 
 typedef struct {
     sqlite3_file base;
@@ -36,18 +57,20 @@ static int reserve(maios_file *f, sqlite3_int64 capacity)
 static int flush_file(maios_file *f)
 {
     if (!f->main_db || !f->writable || !f->name[0]) return SQLITE_OK;
-    if (!ext4_write_begin(f->name)) return SQLITE_IOERR;
+    if (!ext4_write_begin(f->name)) { report_write_failure("sqlite flush begin", f->size); return SQLITE_IOERR; }
     sqlite3_int64 offset = 0;
     while (offset < f->size) {
         size_t n = (size_t)(f->size - offset);
         if (n > BLOCK_SIZE) n = BLOCK_SIZE;
         if (!ext4_write_block((uint32_t)(offset / BLOCK_SIZE), f->data + offset, n)) {
+            report_write_failure("sqlite flush block", offset);
             (void)ext4_write_finish((uint32_t)offset);
             return SQLITE_IOERR_WRITE;
         }
         offset += n;
     }
-    return ext4_write_finish((uint32_t)f->size) ? SQLITE_OK : SQLITE_IOERR_FSYNC;
+    if (!ext4_write_finish((uint32_t)f->size)) { report_write_failure("sqlite flush finish", f->size); return SQLITE_IOERR_FSYNC; }
+    return SQLITE_OK;
 }
 
 static int io_close(sqlite3_file *file)
