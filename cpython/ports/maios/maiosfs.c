@@ -2,7 +2,7 @@
 #include <Python.h>
 
 #include <stdint.h>
-#include "../../../../ext4.h"
+#include "ext4.h"
 
 #define MAIOSFS_MAX_FILE_SIZE (64u * 1024u)
 #define MAIOSFS_MAX_NAME 63u

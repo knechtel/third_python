@@ -4,7 +4,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#include "../../../../net.h"
+#include "net.h"
 
 extern void maios_django_perf_stage(unsigned int stage);
 

@@ -5,7 +5,7 @@ MICROPY_ROM_TEXT_COMPRESSION ?= 1
 
 include $(TOP)/py/py.mk
 
-INC += -Iport_include -I. -I$(TOP) -I$(BUILD) -I../../../../
+INC += -Iport_include -I. -I$(TOP) -I$(BUILD) -I../../../../include -I../../../../
 CFLAGS += -m32 -march=i386 -mno-sse -mno-mmx -std=c99 -ffreestanding -fno-pie \
           -fno-stack-protector -fno-builtin -Os -DNDEBUG -fdata-sections \
           -ffunction-sections $(INC)

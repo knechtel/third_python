@@ -3,7 +3,7 @@
 #include <time.h>
 #include <sys/time.h>
 
-#include "../../../../../scheduler.h"
+#include "scheduler.h"
 
 static inline void outb(uint16_t port, uint8_t value)
 {

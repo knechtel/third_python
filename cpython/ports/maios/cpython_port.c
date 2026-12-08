@@ -2,7 +2,7 @@
 #include <stdint.h>
 
 #include "cpython_port.h"
-#include "../../../../ext4.h"
+#include "ext4.h"
 
 #define MAIOS_CPYTHON_FILE_LIMIT (64u * 1024u)
 #define MAIOS_CPYTHON_NAME_LIMIT 63u
